@@ -50,6 +50,27 @@ const GS = {
     founderRole: "Daygo įkūrėjas",
     bookCall: "Užsisakyti 30 min. pokalbį",
   },
+  et: {
+    mockLabel: "Daygo kliinikutele",
+    mockTitle: ["Näete iga patsienti", "visiitide vahel."],
+    laptopAria: "Daygo kliiniku töölaud sülearvutis",
+    clinicianAlt: "Arst vaatab Daygo töölauda",
+    tagsTop: ["• Kliinikutele", "• Visiitide vahel"],
+    insight: "Ülevaade",
+    insightBody: "Ühes vaates näete, mis on iga patsiendi puhul muutunud pärast viimast kohtumist.",
+    insightMuted: " Iga visiit algab sealt, kus patsient praegu on, mitte nullist.",
+    forClinicsBtn: "Daygo kliinikutele",
+    clinicsWord: "Kliinikud",
+    tags: ["/ Erakliinikutele", "/ Ennetav ravi", "/ Visiitide vahel"],
+    intro: "Teie patsiendid juba jälgivad oma tervist. Daygo toob selle nende nõusolekul teieni.",
+    ctaTitle: ["Valmis hoolitsema", "oma"],
+    ctaWords: ["une eest?", "trenni eest?", "analüüside eest?", "tervise eest?"],
+    download: "Laadi alla App Store'ist",
+    founderAlt: "Marijus Dovydaitis, Daygo asutaja",
+    founderLine: "Juhite kliinikut? Rääkige Marijusega",
+    founderRole: "Daygo asutaja",
+    bookCall: "Broneeri 30-minutiline kõne",
+  },
 };
 
 /** Letter spans for the title reveal; --k counts letters across both lines. */

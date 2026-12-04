@@ -33,6 +33,20 @@ const COPY = {
     faqLead: "Ieškote greitų atsakymų?",
     faqLink: "Skaityti DUK →",
   },
+  et: {
+    label: "Tugi",
+    speed: "Tavaliselt päeva jooksul",
+    title: "Vajate abi?",
+    intro: "Vastame kirjadele nagu päris inimesed. Tavaliselt päeva jooksul, mõnikord kiiremini.",
+    contacts: [
+      { title: "Üldised küsimused", email: "hello@daygo.ai", body: "Konto, funktsioonisoovid ja kõik muu." },
+      { title: "Veateated", email: "support@daygo.ai", body: "Kirjutage, mis juhtus, mida ootasite ja milline on teie iOS-i versioon." },
+      { title: "Privaatsus", email: "privacy@daygo.ai", body: "Andmete eksport, kustutamine, GDPR / CCPA taotlused." },
+      { title: "Meedia / partnerlus", email: "hello@daygo.ai", body: "Võtke ühendust, räägime hea meelega." },
+    ],
+    faqLead: "Otsite kiireid vastuseid?",
+    faqLink: "Loe KKK-d →",
+  },
 };
 
 export function SupportPage({ lang }: { lang: Lang }) {

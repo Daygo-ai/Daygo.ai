@@ -14,8 +14,8 @@ export const BONE = "#F2F1EC";
 export const INK = "#161913";
 
 export const NAV_LINKS = [
-  { href: "/#features", label: "Features", lt: "Funkcijos" },
-  { href: "/clinics", label: "For clinics", lt: "Klinikoms" },
-  { href: "/#pricing", label: "Pricing", lt: "Kainos" },
-  { href: "/faq", label: "FAQ", lt: "DUK" },
+  { href: "/#features", label: "Features", lt: "Funkcijos", et: "Funktsioonid" },
+  { href: "/clinics", label: "For clinics", lt: "Klinikoms", et: "Kliinikutele" },
+  { href: "/#pricing", label: "Pricing", lt: "Kainos", et: "Hinnad" },
+  { href: "/faq", label: "FAQ", lt: "DUK", et: "KKK" },
 ];

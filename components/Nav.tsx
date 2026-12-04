@@ -28,7 +28,7 @@ export function Nav({ light = false, lang = "en" }: { light?: boolean; lang?: La
       <nav className={`absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-9 text-[13px] md:flex ${light ? "text-black/60" : "text-white/75"}`}>
         {NAV_LINKS.map((l) => (
           <Link key={l.href} href={localePath(lang, l.href)} className={`transition ${light ? "hover:text-black" : "hover:text-white"}`}>
-            {lang === "lt" ? l.lt : l.label}
+            {lang === "en" ? l.label : l[lang]}
           </Link>
         ))}
       </nav>
@@ -40,7 +40,7 @@ export function Nav({ light = false, lang = "en" }: { light?: boolean; lang?: La
         className={`flex items-center gap-2 rounded-full px-5 py-2.5 text-[13px] font-semibold transition ${light ? "bg-black text-white hover:bg-black/85" : "bg-white text-black hover:bg-white/90"}`}
       >
         <AppleMark className="h-4 w-4" />
-        {lang === "lt" ? "Atsisiųsti" : "Download App"}
+        {{ en: "Download App", lt: "Atsisiųsti", et: "Laadi alla" }[lang]}
       </a>
       </div>
     </header>

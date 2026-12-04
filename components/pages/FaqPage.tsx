@@ -89,6 +89,48 @@ export const FAQS = {
       a: "Savo iPhone prenumeratų nustatymuose, toje pačioje vietoje kaip ir visas kitas App Store prenumeratas. Atšaukus ten, atnaujinimas sustabdomas iškart.",
     },
   ],
+  et: [
+    {
+      q: "Mis on Daygo?",
+      a: "Daygo on iPhone'i tehisintellektiga terviseteener. See loeb teie und, pulsi varieeruvust, puhkepulssi, treeninguid, toidulogisid ja vereanalüüside tulemusi, mäletab, mida te talle räägite, ja teeb sellest lihtsas keeles ülevaate, mida tänane päev vajab.",
+    },
+    {
+      q: "Kas Daygo töötab Apple Watchi ja Garminiga?",
+      a: "Jah. Daygo loeb kõike, mida teie Apple Watch, Garmin või muu kantav seade Apple Healthi kirjutab: unefaase, pulsi varieeruvust, puhkepulssi ja treeninguid.",
+    },
+    {
+      q: "Mille poolest erineb Daygo Whoopist või Bevelist?",
+      a: "Daygo ei vaja lisaseadet ega käevõru tellimust: see töötab kellaga, mis teil juba on. Lisaks skooride näitamisele on see treener, kellega saate rääkida ja kes mäletab teie eesmärke ja varasemaid vestlusi, ning see loeb teie vereanalüüse koos une ja treeninguga.",
+    },
+    {
+      q: "Mida mul alustamiseks vaja on?",
+      a: "iPhone'i. Apple Healthi ühendamine teeb Daygo palju kasulikumaks, kuid kantavat seadet pole vaja: plaan, vestlus, logid ja analüüside jälgimine töötavad ka ilma selleta ning andmeid saab sisestada käsitsi.",
+    },
+    {
+      q: "Kas saan enne maksmist proovida?",
+      a: "Jah. Aastapakett algab 7-päevase tasuta prooviperioodiga ja enne tellimist saate saata ka paar vestlussõnumit.",
+    },
+    {
+      q: "Mis saab minu vereanalüüsidest?",
+      a: "Pildistate tulemuste lehe ja Daygo loeb sellelt näitajad, nii et saate lihtsas keeles selgituse, mitte lihtsalt numbri ilma tähenduseta.",
+    },
+    {
+      q: "Kas see on meditsiiniline nõuanne?",
+      a: "Ei. Daygo on heaolu tööriist, mitte meditsiiniseade. See aitab märgata mustreid ja esitada paremaid küsimusi, kuid ei pane diagnoosi. Kõigest, mis teid muretsema paneb, rääkige arstiga ja kiireloomulistel juhtudel helistage hädaabinumbrile 112.",
+    },
+    {
+      q: "Kas minu andmeid kasutatakse tehisintellekti treenimiseks?",
+      a: "Ei. Vestluse toimimiseks saadame vajaliku osa teie andmetest Anthropicule. Nad töötlevad seda oma ärilepingu alusel ega treeni sellel. Ka meie ei kasuta seda kunagi ühegi mudeli treenimiseks.",
+    },
+    {
+      q: "Kas saan oma andmed eksportida?",
+      a: "Jah. Seaded → Ekspordi PDF annab teile täieliku terviseraporti. Toorandmete ekspordiks kirjutage privacy@daygo.ai.",
+    },
+    {
+      q: "Kuidas tellimust tühistada?",
+      a: "iPhone'i tellimuste seadetes, samas kohas nagu kõiki teisi App Store'i tellimusi. Seal tühistamine peatab uuendamise kohe.",
+    },
+  ],
 };
 
 /** The FAQ as FAQPage schema, which search and AI answers quote directly. */
@@ -103,7 +145,6 @@ function faqJsonLd(lang: Lang) {
 
 export function FaqPage({ lang }: { lang: Lang }) {
   const faqs = FAQS[lang];
-  const lt = lang === "lt";
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd(lang)) }} />
@@ -112,14 +153,14 @@ export function FaqPage({ lang }: { lang: Lang }) {
         <section style={{ background: BONE }} className="px-6 py-20 text-black md:px-10 md:py-24">
           <div className="mx-auto max-w-6xl">
             <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-black/45">
-              <span>{lt ? "DUK" : "FAQ"}</span>
+              <span>{{ en: "FAQ", lt: "DUK", et: "KKK" }[lang]}</span>
               <span>01 — {String(faqs.length).padStart(2, "0")}</span>
             </div>
 
             <h1 className="mt-8 text-[12vw] font-black uppercase leading-[0.85] tracking-tighter sm:text-[7vw] md:text-[3.7rem]">
-              {lt ? "Klausimai," : "Questions,"}
+              {{ en: "Questions,", lt: "Klausimai,", et: "Küsimused," }[lang]}
               <br />
-              {lt ? "atsakymai be užuolankų." : "answered straight."}
+              {{ en: "answered straight.", lt: "atsakymai be užuolankų.", et: "vastused otse." }[lang]}
             </h1>
 
             <div className="mt-14">

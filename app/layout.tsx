@@ -31,7 +31,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    // lang is switched to "lt" on /lt pages by HtmlLang before hydration
+    // lang is switched to "lt"/"et" on /lt and /et pages by HtmlLang before hydration
     <html lang="en" suppressHydrationWarning>
       <body>
         {children}

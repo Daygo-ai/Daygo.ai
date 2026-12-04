@@ -89,6 +89,26 @@ const ED = {
     ],
     sources: "Apple Health · Garmin · Oura · WHOOP · Bet kokie kraujo tyrimai · Duomenys ES · Atšaukite bet kada",
   },
+  et: {
+    eyebrow: "Teie · Daygo · Teie kliinik",
+    title: ["Visiitide", "vahel."],
+    heroAlt: "Käsi hoiab telefoni Daygo rakendusega",
+    heroText: "Teie kell, vereanalüüsid ja enesetunne ühes rakenduses. Teie nõusolekul näeb kliinik, mis on visiitide vahel muutunud.",
+    getApp: "Hangi rakendus →",
+    forClinics: "Kliinikutele →",
+    statementLabel: "Daygo ühendab patsiendid ja kliinikud",
+    statement: ["„Näeme", "aasta pärast“", "ei ole hoolitsus."],
+    moonAlt: ["Täiskuu", "Kahanev kuu"],
+    statementBody: "Enamik inimesi käib oma kliinikus vaid paar korda aastas. Daygo on lüli nende vahel: ühel pool teie rakendus, teisel pool arsti vaade.",
+    howTitle: "Kuidas see töötab",
+    howBody: "Kolm sammu teie ja teie kliiniku vahel. Igaüht neist kontrollite teie.",
+    steps: [
+      ["Ühenda", "Teie kell, vereanalüüsid ja enesetunne ühes rakenduses."],
+      ["Jaga", "Teie nõusolekul näeb arst, mis on pärast viimast visiiti muutunud."],
+      ["Jälgi", "Kordusanalüüsid ja plaanid jõuavad teie telefoni, mitte unustatud kirja."],
+    ],
+    sources: "Apple Health · Garmin · Oura · WHOOP · Mis tahes vereanalüüs · Andmed ELis · Saate igal ajal tühistada",
+  },
 };
 
 const JOURNEY = [
@@ -325,12 +345,18 @@ const FEATURES_BY_LANG = {
     { t: "Kraujo tyrimai", b: "Tyrimų rezultatai paprasta kalba ir su praktiniais tolesniais žingsniais.", img: "/phones/labs.webp", alt: "Daygo tyrimų rodikliai: 4 stebėtini, 17 normos ribose" },
     { t: "DI treneris", b: "Prisimena, kas svarbu, ir laikui bėgant mokosi iš jūsų dėsningumų.", img: "/phones/coach.webp", alt: "Daygo trenerio pokalbis, aiškinantis padidėjusį CRB" },
   ],
+  et: [
+    { t: "Uni ja taastumine", b: "Mõistke oma und ja saage soovitusi, mis sobivad teie päris eluga.", img: "/phones/today.webp", alt: "Daygo „Täna“ vaade: valmisolek 71%, treeni tavapäraselt" },
+    { t: "Treening", b: "Märgake mustreid, vältige ületreenimist ja arenege järjepidevalt.", img: "/phones/training.webp", alt: "Daygo treeningu vaade: 7 km jooks pulsikoormuse järgi" },
+    { t: "Vereanalüüsid", b: "Analüüsitulemused lihtsas keeles ja praktiliste järgmiste sammudega.", img: "/phones/labs.webp", alt: "Daygo analüüsinäitajad: 4 jälgimiseks, 17 normis" },
+    { t: "Tehisintellektiga treener", b: "Mäletab, mis on oluline, ja õpib aja jooksul teie mustritest.", img: "/phones/coach.webp", alt: "Daygo treeneri vestlus, mis selgitab kõrget CRV-d" },
+  ],
 };
 const FEATURES_ED = FEATURES_BY_LANG.en;
 
 const FEAT_HEAD = {
   en: { label: "For patients", title: ["Not another tracker.", "A coach."], body: "Daygo connects your data, adds context, and turns it into clear, personal guidance you can actually follow." },
-  lt: { label: "Pacientams", title: ["Ne dar vienas sekiklis.", "Treneris."], body: "Daygo sujungia jūsų duomenis, prideda kontekstą ir paverčia juos aiškiais, asmeniškais patarimais, kurių iš tikrųjų galima laikytis." },
+  lt: { label: "Pacientams", title: ["Ne dar vienas sekiklis.", "Treneris."], body: "Daygo sujungia jūsų duomenis, prideda kontekstą ir paverčia juos aiškiais, asmeniškais patarimais, kurių iš tikrųjų galima laikytis." },  et: { label: "Patsientidele", title: ["Mitte järjekordne jälgija.", "Treener."], body: "Daygo ühendab teie andmed, lisab konteksti ja muudab need selgeteks isiklikeks soovitusteks, mida on päriselt võimalik järgida." },
 };
 
 /**

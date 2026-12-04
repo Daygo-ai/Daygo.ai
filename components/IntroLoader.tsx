@@ -29,7 +29,7 @@ function finish() {
  * hides it. Skipped on repeat views in the same session and for reduced motion.
  */
 export function IntroLoader() {
-  const tagline = useLang() === "lt" ? "Jūsų sveikata tarp vizitų" : "Your health, between visits";
+  const tagline = { en: "Your health, between visits", lt: "Jūsų sveikata tarp vizitų", et: "Teie tervis visiitide vahel" }[useLang()];
   const [n, setN] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);

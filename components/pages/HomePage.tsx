@@ -9,12 +9,11 @@ import { SceneMotion } from "@/components/SceneMotion";
 import { ElasticDivider } from "@/components/Motion";
 import { localePath, type Lang } from "@/lib/i18n";
 
-// The marketing home page, in English (/) and Lithuanian (/lt). Chrome
+// The marketing home page, in English (/), Lithuanian (/lt) and Estonian (/et). Chrome
 // (nav/footer) and brand tokens are shared with the other pages.
 
 /** Tells search and AI answer engines what Daygo is. */
 function appJsonLd(lang: Lang) {
-  const lt = lang === "lt";
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -24,26 +23,35 @@ function appJsonLd(lang: Lang) {
         operatingSystem: "iOS",
         applicationCategory: "HealthApplication",
         inLanguage: lang,
-        description: lt
-          ? "DI sveikatos treneris, kuris jus prisimena: jūsų miegas, treniruotės, mityba ir laboratoriniai tyrimai."
-          : "An AI health coach that remembers you, built on your sleep, training, food and lab work.",
-        url: lt ? "https://daygo.ai/lt" : "https://daygo.ai",
+        description: {
+          en: "An AI health coach that remembers you, built on your sleep, training, food and lab work.",
+          lt: "DI sveikatos treneris, kuris jus prisimena: jūsų miegas, treniruotės, mityba ir laboratoriniai tyrimai.",
+          et: "Tehisintellektiga terviseteener, kes teid mäletab: teie uni, treening, toitumine ja laborianalüüsid.",
+        }[lang],
+        url: lang === "en" ? "https://daygo.ai" : `https://daygo.ai/${lang}`,
         downloadUrl: APP_STORE_URL,
         installUrl: APP_STORE_URL,
         sameAs: [APP_STORE_URL],
-        featureList: lt
-          ? [
-              "DI sveikatos trenerio pokalbis, kuris prisimena jūsų tikslus ir istoriją",
-              "Miegas, HRV ir ramybės pulsas iš Apple Health",
-              "Kraujo tyrimų skaitymas: nufotografuokite rezultatus ir gaukite paaiškinimą",
-              "Bėgimo planai ir kasdienės rekomendacijos",
-            ]
-          : [
-              "AI health coach chat that remembers your goals and history",
-              "Sleep, HRV and resting heart rate from Apple Health",
-              "Blood test reading: photograph results, get plain-English context",
-              "Running plans and daily recommendations",
-            ],
+        featureList: {
+          en: [
+            "AI health coach chat that remembers your goals and history",
+            "Sleep, HRV and resting heart rate from Apple Health",
+            "Blood test reading: photograph results, get plain-English context",
+            "Running plans and daily recommendations",
+          ],
+          lt: [
+            "DI sveikatos trenerio pokalbis, kuris prisimena jūsų tikslus ir istoriją",
+            "Miegas, HRV ir ramybės pulsas iš Apple Health",
+            "Kraujo tyrimų skaitymas: nufotografuokite rezultatus ir gaukite paaiškinimą",
+            "Bėgimo planai ir kasdienės rekomendacijos",
+          ],
+          et: [
+            "Tehisintellektiga terviseteeneri vestlus, mis mäletab teie eesmärke ja ajalugu",
+            "Uni, HRV ja puhkepulss Apple Healthist",
+            "Vereanalüüside lugemine: pildistage tulemused ja saage selgitus",
+            "Jooksuplaanid ja igapäevased soovitused",
+          ],
+        }[lang],
         offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       },
       {
@@ -165,6 +173,44 @@ const PRICING = {
     },
     fine:
       "Asmeniniai planai apmokami per App Store ir gali būti atšaukti bet kada jūsų iPhone prenumeratų nustatymuose. Jūsų duomenys niekada nenaudojami DI mokymui. Daygo yra savijautos įrankis, o ne medicinos priemonė, ir niekas joje nėra medicininis patarimas.",
+  },  et: {
+    label: "Hinnad",
+    title: ["Alustage tasuta.", "Otsustage nädalaga."],
+    intro: "Täielik ligipääs 7 päevaks. Vaadake, mida teie andmed tegelikult näitavad, ja siis otsustage.",
+    personal: {
+      name: "Isiklik",
+      note: "Teile",
+      per: "/ nädal",
+      deal: "või $99 aastas, 7 päeva tasuta (säästate 36%)",
+      items: [
+        "Tehisintellektiga treener, kes teid mäletab",
+        "Päevaplaan une, treeningu ja analüüside põhjal",
+        "Analüüsinäitajad loetakse fotolt",
+        "Apple Health, Garmin, Oura ja WHOOP",
+        "Jagage oma kliinikuga ainult siis, kui ise soovite",
+      ],
+      cta: "Alusta 7-päevast tasuta prooviperioodi",
+      footnote: "Arveldus App Store'i kaudu · Tühistage igal ajal",
+    },
+    clinic: {
+      name: "Kliinik",
+      note: "Kliinikutele",
+      from: "alates",
+      per: "/ kuus",
+      deal: "Alustage 60-päevase pilootprojektiga.",
+      items: [
+        "Arsti töölaud trendidega võrreldes iga patsiendi enda tavatasemega",
+        "Valmis kokkuvõte sellest, mis on viimasest visiidist muutunud",
+        "Kordusanalüüsid ja plaanid otse patsiendi rakendusse",
+        "GDPR-valmis: kliiniku andmetöötlusleping, auditilogi ja kaheastmeline sisselogimine",
+      ],
+      cta: "Daygo kliinikutele",
+      or: "Või",
+      call: "broneerige 30-minutiline kõne",
+      withFounder: "asutajaga",
+    },
+    fine:
+      "Isiklikud paketid arveldatakse App Store'i kaudu ja neid saab igal ajal tühistada iPhone'i tellimuste seadetes. Teie andmeid ei kasutata kunagi tehisintellekti treenimiseks. Daygo on heaolu tööriist, mitte meditsiiniseade, ja miski selles ei ole meditsiiniline nõuanne.",
   },
 };
 

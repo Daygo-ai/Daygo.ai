@@ -1,3 +1,4 @@
+import type { Lang } from "@/lib/i18n";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
@@ -10,8 +11,9 @@ import path from "node:path";
  * deployed site is self-contained; keep `../legal/*.md` in sync by
  * hand when either doc changes.
  */
-export async function readLegalMarkdown(name: "privacy-policy" | "terms", lang: "en" | "lt" = "en"): Promise<string> {
-  // Lithuanian versions sit next to the originals as `<name>.lt.md`.
-  const filePath = path.resolve(process.cwd(), "legal", lang === "lt" ? `${name}.lt.md` : `${name}.md`);
-  return fs.readFile(filePath, "utf-8");
+export async function readLegalMarkdown(name: "privacy-policy" | "terms", lang: Lang = "en"): Promise<string> {
+  // Translations sit next to the originals as `<name>.lt.md`, `<name>.et.md`.
+  // No translation yet (Estonian) → the English text, which is the binding one.
+  const file = (l: Lang) => path.resolve(process.cwd(), "legal", l === "en" ? `${name}.md` : `${name}.${l}.md`);
+  return fs.readFile(file(lang), "utf-8").catch(() => fs.readFile(file("en"), "utf-8"));
 }

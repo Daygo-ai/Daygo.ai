@@ -4,7 +4,7 @@ import { readLegalMarkdown } from "@/lib/markdown";
 export const metadata = {
   title: "Naudojimosi sąlygos — Daygo",
   description: "Daygo naudojimosi sąlygos.",
-  alternates: { languages: { en: "/terms", lt: "/lt/terms" } },
+  alternates: { languages: { en: "/terms", lt: "/lt/terms", et: "/et/terms" } },
 };
 
 export default async function Page() {

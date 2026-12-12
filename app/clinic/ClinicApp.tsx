@@ -11,10 +11,11 @@ import { setLiveContext } from "./data";
 import { DotColumns, RouteTerrain } from "./terrain";
 import { reportMeta, reportsOf, ReportTable, RangeFlag, toReview, UploadModal } from "./labs";
 import { ACCENT, liquid as apple, LiquidGlassDefs, GRAD, gradStyle, Icon, StatCard } from "./glass";
+import { ProgrammesView, ReviewView } from "./care";
 import { AuditView, ExportButtons, MfaChallenge, InboxView, initLang, Lang, setLang, SettingsView, t, TeamView, idleExpired, useIdleSignOut, useInboxCount, VisitHistory } from "./extras";
 import { AuraCurve, AuraPill, changePill, FrostBackground, glass, glassDark, iconBtn, pill, pillOn } from "./glass";
 
-type View = "today" | "patients" | "tests" | "add" | "inbox" | "team" | "settings" | "audit";
+type View = "today" | "patients" | "tests" | "add" | "inbox" | "team" | "settings" | "audit" | "programmes" | "review";
 const KEY = "daygo_clinic_demo_v1";
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Date(iso.slice(0, 10) + "T12:00:00").toLocaleDateString("en-GB", o);
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -244,7 +245,7 @@ export default function ClinicApp() {
   useEffect(() => { const f = (e: Event) => { setView((e as CustomEvent).detail); setPid(null); }; document.addEventListener("dg-nav", f); return () => document.removeEventListener("dg-nav", f); }, []);
   const current = patients.find((p) => p.id === pid) ?? null;
   const phoneP = patients.find((p) => p.id === phonePid) ?? patients[0];
-  const nav: [View, string][] = [["today", t("Today")], ["inbox", t("Inbox")], ["patients", t("Patients")], ["tests", t("Tests")], ["add", t("Add patient")]];
+  const nav: [View, string][] = [["today", t("Today")], ["inbox", t("Inbox")], ["patients", t("Patients")], ["tests", t("Tests")], ...(LIVE ? [["review", t("Review")], ["programmes", t("Programmes")]] as [View, string][] : []), ["add", t("Add patient")]];
   const nav2: [View, string][] = LIVE ? [["team", t("Team")], ["settings", t("Settings")], ...(LIVE.role === "admin" ? [["audit", t("Audit log")] as [View, string]] : [])] : [];
   void lang;
 
@@ -269,7 +270,7 @@ export default function ClinicApp() {
         <nav className="mt-7 flex flex-col gap-1">
           {nav.map(([v, l]) => (
             <button key={v} onClick={() => { setView(v); setPid(null); }} className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-left text-[15px] transition ${view === v ? "bg-white/20 font-medium shadow-[inset_0_1px_0_rgba(255,255,255,.25)] backdrop-blur" : "text-white/85 hover:bg-white/10"}`}>
-              <Icon n={(({ today: "home", patients: "user", tests: "flask", add: "plus", inbox: "clinic" } as const) as unknown as Record<string, "home">)[v] ?? "home"} /><span className="whitespace-nowrap">{l}</span>
+              <Icon n={(({ today: "home", patients: "user", tests: "flask", add: "plus", inbox: "clinic", review: "check", programmes: "plan" } as const) as unknown as Record<string, "home">)[v] ?? "home"} /><span className="whitespace-nowrap">{l}</span>
               {v === "inbox" && unread > 0 && <span className="ml-auto rounded-full bg-[#E6E46C] px-2 py-0.5 text-[11px] font-semibold text-[#111518]">{unread}</span>}
             </button>
           ))}
@@ -301,6 +302,8 @@ export default function ClinicApp() {
           {view === "patients" && current && <Profile p={current} setArchived={(v) => setArchived(current.id, v)} upload={() => setUploadFor(current.id)} review={review} back={() => setPid(null)} patch={(fn) => patch(current.id, fn)} sendToApp={() => sendToApp(current.id)} remind={remind} toast={setToast} />}
           {view === "tests" && <Tests patients={active} open={open} remind={remind} patch={patch} />}
           {view === "inbox" && (LIVE ? <InboxView clinicId={LIVE.clinicId} open={open} /> : <p className="pt-16 text-white/70">The inbox works with a real clinic account.</p>)}
+          {view === "programmes" && LIVE && <ProgrammesView clinicId={LIVE.clinicId} patients={active.map((p) => ({ id: p.id, name: `${p.first} ${p.last ?? ""}`.trim() }))} toast={setToast} />}
+          {view === "review" && LIVE && <ReviewView clinicId={LIVE.clinicId} names={Object.fromEntries(active.map((p) => [p.id, `${p.first} ${p.last ?? ""}`.trim()]))} open={open} toast={setToast} />}
           {view === "team" && LIVE && <TeamView clinicId={LIVE.clinicId} toast={setToast} />}
           {view === "settings" && LIVE && <SettingsView clinicId={LIVE.clinicId} toast={setToast} onLang={setLangUI} />}
           {view === "audit" && LIVE && <AuditView clinicId={LIVE.clinicId} toast={setToast} />}

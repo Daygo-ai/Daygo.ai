@@ -193,6 +193,8 @@ const I = {
   phone: "M8 2h8a2 2 0 012 2v16a2 2 0 01-2 2H8a2 2 0 01-2-2V4a2 2 0 012-2zM11 18h2",
   arrow: "M5 12h14M13 6l6 6-6 6",
   clinic: "M4 21V7l8-4 8 4v14M9 21v-5h6v5M12 8v4M10 10h4",
+  check: "M5 3h14v18H5zM9 12l2 2 4-4",
+  plan: "M4 6h16M4 12h10M4 18h7M17 15l2 2 3-4",
 } as const;
 export function Icon({ n, className = "h-5 w-5" }: { n: keyof typeof I; className?: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={I[n]} /></svg>;

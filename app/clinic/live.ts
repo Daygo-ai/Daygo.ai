@@ -6,7 +6,7 @@ import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { DayPoint, LabResult, MARKERS, Patient, Retest } from "./data";
 
 // Public project URL + anon key (same values the iOS app ships with).
-const URL = "https://mqnvqzbvnxmvbesbwkbd.supabase.co";
+const URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://mqnvqzbvnxmvbesbwkbd.supabase.co";
 // Public anon key (safe to ship; RLS + clinic-api checks protect data).
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1xbnZxemJ2bnhtdmJlc2J3a2JkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYxMDc1NDksImV4cCI6MjA5MTY4MzU0OX0.iIlfuWv2QyAB9pf8OFbGNHu7bKuvOeyingSfrxQ-mVg";
 

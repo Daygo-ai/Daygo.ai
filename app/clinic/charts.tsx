@@ -26,6 +26,7 @@ export function MetricChart({ days, k, unit, color = "#111518", kind = "line", d
   const W = 100, H = height;
   let mn = kind === "bar" ? 0 : Math.min(...v), mx = Math.max(...v);
   const pad = (mx - mn || 1) * 0.15; if (kind !== "bar") mn -= pad; mx += pad;
+  if (!(mx > mn)) mx = mn + 1; // all-zero bars: avoid dividing by zero (NaN heights)
   const x = (i: number) => (days.length === 1 ? 50 : (i / (days.length - 1)) * W);
   const y = (n: number) => H - 4 - ((n - mn) / (mx - mn)) * (H - 10);
   const avgV = v.reduce((a, b) => a + b, 0) / v.length;

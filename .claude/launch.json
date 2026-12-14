@@ -4,9 +4,21 @@
     {
       "name": "daygo-web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "daygo-web-staging",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export NEXT_PUBLIC_SUPABASE_URL=https://rfnicooujpldrgahzlux.supabase.co; export NEXT_PUBLIC_SUPABASE_ANON_KEY=$(supabase projects api-keys --project-ref rfnicooujpldrgahzlux -o json | python3 -c 'import json,sys;print(next(k[\"api_key\"] for k in json.load(sys.stdin) if k[\"name\"]==\"anon\"))'); exec npx next dev -p 3001"
+      ],
+      "port": 3001
     }
   ]
 }

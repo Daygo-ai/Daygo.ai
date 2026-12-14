@@ -145,7 +145,7 @@ type Member = { user_id: string; role: string; display_name: string | null; emai
 type MInvite = { code: string; email: string; role: string; expires_at: string };
 
 export function TeamView({ clinicId, toast }: { clinicId: string; toast: (s: string) => void }) {
-  const [data, setData] = useState<{ members: Member[]; invites: MInvite[]; my_role: string } | null>(null);
+  const [data, setData] = useState<{ members: Member[]; invites: MInvite[]; my_role: string; access_mode?: string } | null>(null);
   const [email, setEmail] = useState(""), [role, setRole] = useState("clinician");
   const load = () => api<{ members: Member[]; invites: MInvite[]; my_role: string }>("members", { clinic_id: clinicId }).then(setData).catch((e) => toast(e.message));
   useEffect(() => { load(); }, [clinicId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,7 +156,9 @@ export function TeamView({ clinicId, toast }: { clinicId: string; toast: (s: str
   return (
     <div>
       <h1 className={h1}>{t("Team")}</h1>
-      <p className="mt-2 text-[16px] text-white/75">Everyone here sees the same patients. Admins can invite and remove colleagues and change clinic settings.</p>
+      <p className="mt-2 text-[16px] text-white/75">{data?.access_mode === "care_team"
+        ? "Each patient is seen only by their care team. Admins manage teams and colleagues, but don't see a patient's health information unless they're on that patient's team."
+        : "Everyone here sees the same patients. Admins can invite and remove colleagues and change clinic settings."}</p>
       <div className={`${apple} mt-8 px-5 py-1`}>
         {data?.members.map((m) => (
           <div key={m.user_id} className="flex flex-wrap items-center gap-3 border-t border-white/12 py-4 first:border-0">
@@ -173,6 +175,8 @@ export function TeamView({ clinicId, toast }: { clinicId: string; toast: (s: str
           </div>
         ))}
       </div>
+
+      {admin && <CareTeams clinicId={clinicId} toast={toast} />}
 
       {admin && (
         <section className={`${apple} mt-6 p-6`}>
@@ -197,6 +201,44 @@ export function TeamView({ clinicId, toast }: { clinicId: string; toast: (s: str
         </section>
       )}
     </div>
+  );
+}
+
+/* ───────────── CARE TEAMS (admins) ───────────── */
+
+type CTPatient = { patient_id: string; label: string | null; care_team: { user_id: string; name: string; basis: string }[]; unassigned: boolean };
+
+/** Who sees which patient. Labels and names only: no health information here. */
+function CareTeams({ clinicId, toast }: { clinicId: string; toast: (s: string) => void }) {
+  const [d, setD] = useState<{ mode: string; patients: CTPatient[]; unassigned: number; staff: { user_id: string; name: string }[] } | null>(null);
+  const load = () => api<NonNullable<typeof d>>("care_team_overview", { clinic_id: clinicId }).then(setD).catch((e) => toast(e.message));
+  useEffect(() => { load(); }, [clinicId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const act = async (action: string, patient_id: string, user_id: string) => {
+    try { await api(action, { clinic_id: clinicId, patient_id, user_id }); load(); } catch (e) { toast((e as Error).message); }
+  };
+  if (!d) return null;
+  return (
+    <section className={`${apple} mt-6 p-6`}>
+      <h2 className={h2}>Care teams</h2>
+      <p className="mt-1 text-[13px] text-white/60">
+        {d.mode === "care_team" ? "Only the people listed can open a patient." : "Not switched on yet: everyone still sees every patient. Set teams up here first."}
+        {d.unassigned > 0 && <> {d.unassigned} {d.unassigned === 1 ? "patient has" : "patients have"} nobody assigned.</>}
+      </p>
+      {d.patients.map((p) => (
+        <div key={p.patient_id} className="flex flex-wrap items-center gap-2 border-t border-white/12 py-3 first:border-0">
+          <span className="min-w-[10rem] flex-1 text-[14px]">{p.label ?? `Patient …${p.patient_id.slice(-4)}`}{p.unassigned && <span className="ml-2 rounded-full bg-white/10 px-2 py-0.5 text-[11px]">Nobody assigned</span>}</span>
+          {p.care_team.map((m) => (
+            <button key={m.user_id} onClick={() => confirm(`Remove ${m.name} from this patient's care team? They lose access to this patient now.`) && act("care_team_remove", p.patient_id, m.user_id)}
+              className="rounded-full bg-white/12 px-3 py-1 text-[12px]" aria-label={`Remove ${m.name} from this care team`}>{m.name} ×</button>
+          ))}
+          <select value="" onChange={(e) => e.target.value && act("care_team_add", p.patient_id, e.target.value)} aria-label="Add to care team"
+            className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[12px] text-white">
+            <option className="text-black" value="">Add…</option>
+            {d.staff.filter((s) => !p.care_team.some((m) => m.user_id === s.user_id)).map((s) => <option className="text-black" key={s.user_id} value={s.user_id}>{s.name}</option>)}
+          </select>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -415,7 +457,7 @@ export function MfaChallenge({ onDone }: { onDone: () => void }) {
 }
 
 /** Settings: set up or remove an authenticator (TOTP). */
-export function TwoFactorSettings({ toast }: { toast: (s: string) => void }) {
+export function TwoFactorSettings({ toast, onEnrolled, required }: { toast: (s: string) => void; onEnrolled?: () => void; required?: boolean }) {
   const [enrolled, setEnrolled] = useState<{ id: string } | null | undefined>(undefined);
   const [setup, setSetup] = useState<{ id: string; qr: string; secret: string } | null>(null);
   const [code, setCode] = useState("");
@@ -433,10 +475,10 @@ export function TwoFactorSettings({ toast }: { toast: (s: string) => void }) {
     if (!setup) return;
     const { error } = await sb().auth.mfa.challengeAndVerify({ factorId: setup.id, code: code.trim() });
     if (error) { toast("That code didn't work. Try the next one."); return; }
-    setSetup(null); setCode(""); load(); toast("Two-factor sign-in is on");
+    setSetup(null); setCode(""); load(); toast("Two-factor sign-in is on"); onEnrolled?.();
   };
   const remove = async () => {
-    if (!enrolled || !window.confirm("Turn off two-factor sign-in? Your account will be protected by email sign-in only.")) return;
+    if (!enrolled || !window.confirm("Turn off two-factor sign-in? If your clinic requires it, you'll have to set it up again before you can see any patient.")) return;
     const { error } = await sb().auth.mfa.unenroll({ factorId: enrolled.id });
     if (error) toast(error.message); else { load(); toast("Two-factor sign-in is off"); }
   };
@@ -444,8 +486,9 @@ export function TwoFactorSettings({ toast }: { toast: (s: string) => void }) {
     <section className={`${apple} mt-6 grid max-w-xl gap-3 p-6`}>
       <h2 className={h2}>Two-factor sign-in</h2>
       <p className="text-[14px] text-white/70">Protects patient data if someone gets into your email. Uses any authenticator app (Google Authenticator, 1Password, Authy).</p>
+      {required && <p className="text-[13px] text-white/60">Your clinic requires this before any patient information is shown. Lost your phone later? Contact your clinic admin, who asks Daygo (hello@daygo.ai) to reset it after checking it&apos;s you. Daygo never asks for your code.</p>}
       {enrolled === undefined && <p className="text-white/60">Loading…</p>}
-      {enrolled && <div className="flex items-center gap-3"><span className="rounded-full bg-[#E6E46C] px-3 py-1 text-[12px] font-semibold text-[#111518]">On</span><button onClick={remove} className={btnSec}>Turn off</button></div>}
+      {enrolled && <div className="flex items-center gap-3"><span className="rounded-full bg-[#E6E46C] px-3 py-1 text-[12px] font-semibold text-[#111518]">On</span>{!required && <button onClick={remove} className={btnSec}>Turn off</button>}</div>}
       {enrolled === null && !setup && <div><button onClick={start} className={btnPri}>Set up two-factor sign-in</button></div>}
       {setup && (
         <div className="grid gap-3">

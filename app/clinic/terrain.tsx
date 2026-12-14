@@ -183,6 +183,7 @@ export function DotColumns({ values, labels, unit, height = 150 }: { values: (nu
   const lo = Math.min(...ok, mean - sd) * 0.9, hi = Math.max(...ok, mean + sd) * 1.05;
   const Y = (v: number) => height - 18 - ((v - lo) / (hi - lo)) * (height - 30);
   const n = values.length, cur = hover ?? n - 1;
+  if (!ok.length || !(hi > lo)) return <div className="py-8 text-center text-sm text-white/60">No data shared</div>;
   return (
     <div className="relative select-none" onMouseLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${n * 14} ${height}`} preserveAspectRatio="none" className="block w-full" style={{ height }}

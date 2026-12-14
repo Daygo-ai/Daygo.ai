@@ -6,6 +6,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
+import { checkLoginThrottle } from "./throttle";
 
 const COOKIE_NAME = "daygo_admin";
 const SESSION_SECONDS = 60 * 60 * 12;
@@ -27,17 +28,20 @@ function safeEqual(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Login attempts per IP, counted in the database (shared across instances). */
-async function loginAllowed(): Promise<boolean> {
+/** Login attempts per IP, counted in the database (shared across instances).
+ *  Fails closed: if the counter is down, new logins wait (finding 6). */
+async function loginGate() {
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
-  const { data, error } = await supabaseAdmin().rpc("rate_limit_increment", { p_key: `admin-login:${ip}`, p_window_seconds: 15 * 60 });
-  if (error) return true; // counter down: fall back to the password check alone
-  return (data as number) <= 8;
+  return checkLoginThrottle(
+    async (key, win) => await supabaseAdmin().rpc("rate_limit_increment", { p_key: key, p_window_seconds: win }),
+    ip,
+  );
 }
 
 export async function login(_prevState: { error?: string }, formData: FormData) {
-  if (!(await loginAllowed())) return { error: "Too many attempts. Try again in 15 minutes." };
+  const gate = await loginGate();
+  if (!gate.ok) return { error: gate.error };
   const password = formData.get("password");
   const key = sessionKey();
   if (!key || typeof password !== "string" || !safeEqual(password, process.env.ADMIN_PASSWORD!)) {

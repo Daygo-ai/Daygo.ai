@@ -107,6 +107,75 @@ function ClientPreview({ sessions, title }: { sessions: Session[]; title: string
 
 // ── Library & templates ───────────────────────────────────────────────
 
+// ── Active plans: who is responsible, unassigned flag, admin reassignment ──
+type PlanRow = { id: string; patient_id: string; title: string; status: string; practitioner_name: string | null; unassigned: boolean };
+type Clinician = { user_id: string; name: string; role: string };
+
+function ActivePlans({ clinicId, patients, toast }: { clinicId: string; patients: PatientRef[]; toast: (s: string) => void }) {
+  const [rows, setRows] = useState<PlanRow[] | null>(null);
+  const [staff, setStaff] = useState<Clinician[]>([]);
+  const [canReassign, setCanReassign] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = () => {
+    setErr(null);
+    api<{ plans: PlanRow[]; clinicians: Clinician[]; can_reassign: boolean }>("plans_overview", { clinic_id: clinicId })
+      .then((r) => { setRows(r.plans); setStaff(r.clinicians); setCanReassign(r.can_reassign); })
+      .catch((e) => setErr((e as Error).message));
+  };
+  useEffect(load, [clinicId]);
+  const name = (pid: string) => patients.find((p) => p.id === pid)?.name ?? "Client";
+  const unassigned = (rows ?? []).filter((r) => r.unassigned).length;
+
+  const reassign = async (r: PlanRow) => {
+    const to = pick[r.id];
+    const who = staff.find((c) => c.user_id === to)?.name ?? "this clinician";
+    if (!to || !confirm(`Make ${who} responsible for ${name(r.patient_id)}'s plan "${r.title}"? Published versions keep their original author. This is recorded in the audit log.`)) return;
+    setBusy(r.id);
+    try { await api("plan_reassign", { clinic_id: clinicId, assignment_id: r.id, to_user_id: to }); toast(`${name(r.patient_id)}'s plan is now assigned to ${who}`); setPick((x) => ({ ...x, [r.id]: "" })); load(); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(null); }
+  };
+
+  return (
+    <section className={`${apple} mt-8 p-5`} aria-labelledby="active-plans">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 id="active-plans" className={h2}>Active plans</h2>
+        {unassigned > 0 && <span className="rounded-full bg-[#F5C26B]/20 px-2.5 py-0.5 text-[12px] font-semibold text-[#FFE2A8]">{unassigned} without an assigned clinician</span>}
+      </div>
+      {err ? <p className="mt-3 text-white/70">Plans couldn&apos;t be loaded: {err}</p>
+        : !rows ? <p className="mt-3 text-white/60">Loading…</p>
+        : !rows.length ? <p className="mt-3 text-white/60">No active plans.</p>
+        : (
+          <ul className="mt-3 divide-y divide-white/10">
+            {rows.map((r) => (
+              <li key={r.id} className={`flex flex-wrap items-center gap-3 py-3 ${r.unassigned ? "-mx-2 rounded-xl bg-[#F5C26B]/10 px-2 ring-1 ring-[#F5C26B]/50" : ""}`}>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{name(r.patient_id)} <span className="text-white/60">· {r.title}{r.status === "paused" ? " · paused" : ""}</span></div>
+                  <div className={`text-[13px] ${r.unassigned ? "font-semibold text-[#FFE2A8]" : "text-white/65"}`}>
+                    {r.unassigned ? "⚠ No assigned clinician" : `Assigned to ${r.practitioner_name}`}
+                  </div>
+                </div>
+                {canReassign && (
+                  <div className="flex items-center gap-2">
+                    <label className="sr-only" htmlFor={`re-${r.id}`}>New clinician for {name(r.patient_id)}</label>
+                    <select id={`re-${r.id}`} aria-label={`New clinician for ${name(r.patient_id)}`} className="rounded-xl border border-white/20 bg-white/10 px-2 py-2 text-[14px] text-white" value={pick[r.id] ?? ""} onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })}>
+                      <option value="" className="text-black">Reassign to…</option>
+                      {staff.map((c) => <option key={c.user_id} value={c.user_id} className="text-black">{c.name}{c.role === "admin" ? " (admin)" : ""}</option>)}
+                    </select>
+                    <button className={btnSec} disabled={!pick[r.id] || busy === r.id} onClick={() => reassign(r)}>{busy === r.id ? "Saving…" : "Reassign"}</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      {!canReassign && rows && rows.length > 0 && <p className="mt-2 text-[12px] text-white/50">Only clinic admins can reassign plans.</p>}
+    </section>
+  );
+}
+
 export function ProgrammesView({ clinicId, patients, toast }: { clinicId: string; patients: PatientRef[]; toast: (s: string) => void }) {
   const [library, setLibrary] = useState<Exercise[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -136,7 +205,9 @@ export function ProgrammesView({ clinicId, patients, toast }: { clinicId: string
       <h1 className={h1}>{t("Programmes")}</h1>
       <p className="mt-2 text-[16px] text-white/75">Build exercise plans and send them to clients&apos; My Care. Nothing changes for a client until you publish.</p>
 
-      <section className={`${apple} mt-8 p-5`}>
+      <ActivePlans clinicId={clinicId} patients={patients} toast={toast} />
+
+      <section className={`${apple} mt-6 p-5`}>
         <p className={h2}>Client programmes</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {patients.length === 0 && <p className="text-white/60">No connected clients yet.</p>}
@@ -350,5 +421,54 @@ export function ReviewView({ clinicId, names, open, toast }: { clinicId: string;
         </div>
       </section>
     </div>
+  );
+}
+
+// ── "Since last visit" care brief (clinic-api `brief`; no AI) ─────────
+// Built in code from this clinic's care records. Shared patterns appear only
+// while the patient shares them with this clinic, doesn't dispute them, and
+// keeps wearables sharing on; the server re-checks this on every load.
+
+type Stmt = { text: string; sources: { table: string; id: string; date: string }[] };
+type CareBriefData = { since: string | null; through: string; sessions: Stmt; reported: Stmt[]; missing: Stmt[]; question: Stmt | null; shared_patterns: Stmt[]; notice: string };
+
+export function CareBrief({ clinicId, patientId, first }: { clinicId: string; patientId: string; first: string }) {
+  const [b, setB] = useState<CareBriefData | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [patternsDown, setPatternsDown] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setB(null); setErr(null);
+    api<{ brief: CareBriefData; patterns_unavailable?: boolean }>("brief", { clinic_id: clinicId, patient_id: patientId })
+      .then((r) => { if (live) { setB(r.brief); setPatternsDown(!!r.patterns_unavailable); } })
+      .catch((e) => live && setErr((e as Error).message));
+    return () => { live = false; };
+  }, [clinicId, patientId]);
+
+  return (
+    <section className={`${apple} p-6`} aria-live="polite">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 className={h2}>Programme since the last visit</h2>
+        {b && <span className="text-[12px] text-white/60">{b.since ? `${fmtDate(b.since)} – ` : "So far – "}{fmtDate(b.through)} · from care records, no AI</span>}
+      </div>
+      {err ? <p className="mt-3 text-[14px] text-white/70">Couldn't load this: {err}</p>
+        : !b ? <p className="mt-3 text-[14px] text-white/60">Loading…</p>
+        : (
+          <div className="mt-3 space-y-4 text-[15px] leading-snug">
+            <p>{b.sessions.text}</p>
+            {!!b.reported.length && <div><div className="text-[12px] font-semibold uppercase tracking-[.12em] text-white/60">{first} reported</div>
+              <ul className="mt-1.5 space-y-1.5">{b.reported.map((s, i) => <li key={i}>{s.text}</li>)}</ul></div>}
+            {!!b.missing.length && <div className="rounded-xl bg-white/[.06] p-3 text-[14px]"><b className="font-semibold">Missing information:</b> {b.missing.map((m) => m.text).join(" ")}</div>}
+            {b.question && <div className="rounded-xl bg-white/[.08] p-3 text-[14px] ring-1 ring-[#E6E46C]/60"><b className="font-semibold">Question for you:</b> {b.question.text}</div>}
+            <div>
+              <div className="text-[12px] font-semibold uppercase tracking-[.12em] text-white/60">Patterns {first} chose to share</div>
+              {b.shared_patterns.length
+                ? <ul className="mt-1.5 space-y-1.5">{b.shared_patterns.map((s) => <li key={s.sources[0]?.id}>{s.text.replace(/^Shared by the patient: /, "")}</li>)}</ul>
+                : <p className="mt-1.5 text-[14px] text-white/60">{patternsDown ? "Shared patterns couldn't be loaded right now." : `${first} hasn't shared any patterns with this clinic.`}</p>}
+            </div>
+            <p className="text-[12px] text-white/60">{b.notice}</p>
+          </div>
+        )}
+    </section>
   );
 }

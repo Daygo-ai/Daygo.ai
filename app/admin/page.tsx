@@ -87,31 +87,22 @@ async function listAllUsers() {
   return users;
 }
 
-async function loadUsageLog() {
-  const admin = supabaseAdmin();
-  // Last 90 days is enough for DAU/WAU/MAU and a recent-spend view without
-  // pulling the whole table as this grows. Raise this once there's a real
-  // reason to look further back.
-  const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await admin
-    .from("ai_usage_log")
-    .select("user_id, created_at, source, model, input_tokens, output_tokens")
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .limit(50000);
-  if (error) throw error;
-  return data;
-}
+type AiCosts = {
+  total_usd: number; chat_usd: number; background_usd: number; calls: number; unpriced_calls: number; unpriced_models: string[];
+  incomplete_rows: number; failed_calls: number; active_users: number; cache_read_share_pct: number | null;
+  answers: { completed: number; failed: number; avg_calls: number | null; avg_model_ms: number | null; cost_per_completed_answer_usd: number | null };
+  by_source: { source: string; kind: string; calls: number; input_tokens: number; output_tokens: number; cost: number | null; unpriced: number }[];
+  by_model: { model: string; priced_as: string | null; calls: number; cost: number | null }[];
+  by_user: { user_id: string; calls: number; input_tokens: number; output_tokens: number; cost: number | null }[];
+};
 
-// Anthropic's published per-token rates, in USD per token (not per
-// million) so the multiply below stays simple. Update if pricing or the
-// default model changes — this is an estimate for cap-sizing decisions,
-// not a billing-accurate number.
-const PRICE_PER_INPUT_TOKEN = 3 / 1_000_000;
-const PRICE_PER_OUTPUT_TOKEN = 15 / 1_000_000;
-
-function estimateCost(inputTokens: number, outputTokens: number) {
-  return inputTokens * PRICE_PER_INPUT_TOKEN + outputTokens * PRICE_PER_OUTPUT_TOKEN;
+// AI spend is priced per call with each model's own rate (cache reads/writes
+// included) and summed in the database: no flat price, no row cap. Estimate
+// from logged tokens, not an invoice. Null until the 20261214 migration runs.
+async function loadAiCosts(days: number): Promise<AiCosts | null> {
+  const { data, error } = await supabaseAdmin().rpc("admin_ai_costs", { p_days: days });
+  if (error) { console.error("admin_ai_costs", error.message); return null; }
+  return data as AiCosts;
 }
 
 const PLAN_LABELS: Record<string, string> = {
@@ -157,9 +148,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const requested = (await searchParams).tab;
   const tab: Tab = (TABS.find(([k]) => k === requested)?.[0] ?? "overview") as Tab;
 
-  const [users, usage, manualGrants, freeMessageConfig, broadcasts, subscriptionByUser] = await Promise.all([
+  const [users, [ai30, ai90], manualGrants, freeMessageConfig, broadcasts, subscriptionByUser] = await Promise.all([
     listAllUsers(),
-    loadUsageLog(),
+    Promise.all([loadAiCosts(30), loadAiCosts(90)]),
     loadManualGrants(),
     loadFreeMessageConfig(),
     loadBroadcasts(),
@@ -171,21 +162,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const emailById = new Map(users.map((u) => [u.id, u.email]));
 
   // ── AI costs ──
-  const sumBy = (key: (r: (typeof usage)[number]) => string, sinceMs = 90 * DAY) => {
-    const m = new Map<string, { calls: number; inputTokens: number; outputTokens: number }>();
-    for (const r of usage) {
-      if (now - new Date(r.created_at).getTime() > sinceMs) continue;
-      const e = m.get(key(r)) ?? { calls: 0, inputTokens: 0, outputTokens: 0 };
-      e.calls++; e.inputTokens += r.input_tokens; e.outputTokens += r.output_tokens;
-      m.set(key(r), e);
-    }
-    return [...m.entries()].map(([k, v]) => ({ key: k, ...v, cost: estimateCost(v.inputTokens, v.outputTokens) })).sort((a, b) => b.cost - a.cost);
-  };
-  const spendByUser = sumBy((r) => r.user_id);
-  const spendBySource = sumBy((r) => r.source);
-  const cost90 = spendByUser.reduce((s, r) => s + r.cost, 0);
-  const cost30 = sumBy((r) => r.user_id, 30 * DAY).reduce((s, r) => s + r.cost, 0);
-  const costByUser = new Map(spendByUser.map((r) => [r.key, r.cost]));
+  const usd = (x: number | null | undefined, dp = 2) => (x == null ? "—" : `$${Number(x).toFixed(dp)}`);
+  const cost30 = ai30?.total_usd ?? 0;
+  const costByUser = new Map((ai90?.by_user ?? []).map((r) => [r.user_id, Number(r.cost ?? 0)]));
 
   // ── Money ──
   const subs = [...subscriptionByUser.values()];
@@ -262,7 +241,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </Group>
             <Group title="Costs">
               <Stat label="AI spend, 30 days" value={`$${cost30.toFixed(2)}`} />
-              <Stat label="AI spend, 90 days" value={`$${cost90.toFixed(2)}`} />
+              <Stat label="AI spend, 90 days" value={usd(ai90?.total_usd)} />
             </Group>
             <Card title="Funnel" description="How far people get, from sign-up to paying.">
               <Funnel steps={retention.funnel} />
@@ -339,23 +318,43 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
         {tab === "ai" && (
           <>
-            <Group title="Estimated AI spend" note="estimate from token counts, not a bill">
-              <Stat label="Last 30 days" value={`$${cost30.toFixed(2)}`} />
-              <Stat label="Last 90 days" value={`$${cost90.toFixed(2)}`} />
-              <Stat label="Per active person (30d)" value={retention.mau ? `$${(cost30 / retention.mau).toFixed(2)}` : "—"} />
+            {!ai90 ? <Card title="AI spend"><p>The cost views aren&apos;t in the database yet (migration 20261214_ai_cost_accuracy).</p></Card> : <>
+            <Group title="Estimated AI spend" note="priced per call by model, incl. cache; estimate from token counts, not an invoice">
+              <Stat label="Last 30 days" value={usd(ai30?.total_usd)} />
+              <Stat label="Last 90 days" value={usd(ai90.total_usd)} />
+              <Stat label="Per active person (30d)" value={ai30?.active_users ? usd(ai30.total_usd / ai30.active_users) : "—"} hint="people with any AI call" />
+              <Stat label="Per completed answer (30d)" value={usd(ai30?.answers.cost_per_completed_answer_usd, 4)} hint="chat only, incl. tool rounds" />
             </Group>
+            <Group title="Last 30 days" note="chat vs background jobs">
+              <Stat label="Chat" value={usd(ai30?.chat_usd)} />
+              <Stat label="Background" value={usd(ai30?.background_usd)} />
+              <Stat label="Calls per answer" value={String(ai30?.answers.avg_calls ?? "—")} />
+              <Stat label="Model time per answer" value={ai30?.answers.avg_model_ms != null ? `${(ai30.answers.avg_model_ms / 1000).toFixed(1)} s` : "—"} />
+              <Stat label="Input read from cache" value={ai30?.cache_read_share_pct != null ? `${ai30.cache_read_share_pct}%` : "—"} />
+              <Stat label="Failed calls" value={String(ai30?.failed_calls ?? 0)} />
+            </Group>
+            {(ai90.unpriced_calls > 0 || ai90.incomplete_rows > 0) && (
+              <Card title="Gaps in this estimate">
+                <p>{ai90.unpriced_calls > 0 && `${ai90.unpriced_calls} calls have no price (${ai90.unpriced_models.join(", ")}); add them to ai_token_prices. `}
+                  {ai90.incomplete_rows > 0 && `${ai90.incomplete_rows} older or background rows have no cache split and are priced at the full input rate.`}</p>
+              </Card>
+            )}
             <Card title="By feature (90 days)">
               <Table
-                columns={["Feature", "Calls", "Input tokens", "Output tokens", "Est. cost"]}
-                rows={spendBySource.map((r) => [r.key, r.calls.toLocaleString(), r.inputTokens.toLocaleString(), r.outputTokens.toLocaleString(), `$${r.cost.toFixed(3)}`])}
+                columns={["Feature", "Kind", "Calls", "Input tokens", "Output tokens", "Est. cost"]}
+                rows={ai90.by_source.map((r) => [r.source, r.kind, r.calls.toLocaleString(), Number(r.input_tokens).toLocaleString(), Number(r.output_tokens).toLocaleString(), usd(r.cost, 3) + (r.unpriced ? ` (+${r.unpriced} unpriced)` : "")])}
               />
+            </Card>
+            <Card title="By model (90 days)">
+              <Table columns={["Model", "Priced as", "Calls", "Est. cost"]} rows={ai90.by_model.map((r) => [r.model, r.priced_as ?? "no price", r.calls.toLocaleString(), usd(r.cost, 3)])} />
             </Card>
             <Card title="By person (90 days)" description="Top 100.">
               <Table
                 columns={["Email", "Calls", "Input tokens", "Output tokens", "Est. cost"]}
-                rows={spendByUser.slice(0, 100).map((r) => [emailById.get(r.key) ?? "(unknown)", r.calls.toLocaleString(), r.inputTokens.toLocaleString(), r.outputTokens.toLocaleString(), `$${r.cost.toFixed(3)}`])}
+                rows={ai90.by_user.slice(0, 100).map((r) => [emailById.get(r.user_id) ?? "(unknown)", r.calls.toLocaleString(), Number(r.input_tokens).toLocaleString(), Number(r.output_tokens).toLocaleString(), usd(r.cost, 3)])}
               />
             </Card>
+            </>}
           </>
         )}
 

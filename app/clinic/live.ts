@@ -25,7 +25,9 @@ export async function api<T = any>(action: string, body: Record<string, unknown>
     body: JSON.stringify({ action, ...body }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.message ?? j.error ?? `Request failed (${r.status})`), { status: r.status });
+  // `code` carries the server's machine-readable reason (e.g. mfa_enrollment_required,
+  // care_team_required) so screens can react without parsing messages.
+  if (!r.ok) throw Object.assign(new Error(j.message ?? j.error ?? `Request failed (${r.status})`), { status: r.status, code: typeof j.error === "string" ? j.error : undefined });
   return j as T;
 }
 

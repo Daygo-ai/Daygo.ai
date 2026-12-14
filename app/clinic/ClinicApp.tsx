@@ -11,8 +11,8 @@ import { setLiveContext } from "./data";
 import { DotColumns, RouteTerrain } from "./terrain";
 import { reportMeta, reportsOf, ReportTable, RangeFlag, toReview, UploadModal } from "./labs";
 import { ACCENT, liquid as apple, LiquidGlassDefs, GRAD, gradStyle, Icon, StatCard } from "./glass";
-import { ProgrammesView, ReviewView } from "./care";
-import { AuditView, ExportButtons, MfaChallenge, InboxView, initLang, Lang, setLang, SettingsView, t, TeamView, idleExpired, useIdleSignOut, useInboxCount, VisitHistory } from "./extras";
+import { ProgrammesView, ReviewView, CareBrief } from "./care";
+import { AuditView, ExportButtons, MfaChallenge, InboxView, initLang, Lang, setLang, SettingsView, t, TeamView, TwoFactorSettings, idleExpired, useIdleSignOut, useInboxCount, VisitHistory } from "./extras";
 import { AuraCurve, AuraPill, changePill, FrostBackground, glass, glassDark, iconBtn, pill, pillOn } from "./glass";
 
 type View = "today" | "patients" | "tests" | "add" | "inbox" | "team" | "settings" | "audit" | "programmes" | "review";
@@ -38,11 +38,13 @@ function Avatar({ p, size = 36 }: { p: Patient; size?: number }) {
 /** Set once live mode is ready; actions also write to clinic-api when present. */
 let LIVE: { clinicId: string; clinicName: string; me: string; role: string; timeoutMin: number } | null = null;
 
-type Mode = "loading" | "login" | "mfa" | "setup" | "live" | "demo";
+type Mode = "loading" | "login" | "mfa" | "mfa_setup" | "setup" | "live" | "demo";
+/** Server two-factor answers → which gate screen to show. Anything else: null. */
+const gateFor = (code?: string): Mode | null => code === "mfa_enrollment_required" ? "mfa_setup" : code === "mfa_required" ? "mfa" : null;
 /** The demo (fictional patients) only on localhost, or with ?demo=1 for sales calls. */
 const showDemo = () => typeof window !== "undefined" && (/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) || new URLSearchParams(window.location.search).has("demo"));
 
-function LiveGate({ mode, onDemo, onCreated }: { mode: Mode; onDemo: () => void; onCreated: () => void }) {
+function LiveGate({ mode, onDemo, onCreated, onGate }: { mode: Mode; onDemo: () => void; onCreated: () => void; onGate: (m: Mode) => void }) {
   const [email, setEmail] = useState(""), [sent, setSent] = useState(false), [err, setErr] = useState("");
   const [clinic, setClinic] = useState(""), [me, setMe] = useState("");
   const [demoOK, setDemoOK] = useState(false);
@@ -80,13 +82,22 @@ function LiveGate({ mode, onDemo, onCreated }: { mode: Mode; onDemo: () => void;
           </>
         ))}
         {mode === "mfa" && <MfaChallenge onDone={onCreated} />}
+        {mode === "mfa_setup" && (
+          <>
+            <h1 className="mt-8 text-[28px] font-light leading-tight">Set up two-factor sign-in</h1>
+            <p className="mt-2 text-[14px] text-white/70">Your clinic requires an authenticator app before any patient information is shown.</p>
+            <TwoFactorSettings toast={setErr} onEnrolled={onCreated} required />
+            <button onClick={() => sb().auth.signOut().then(() => location.reload())} className="mt-4 block text-[13px] text-white/60 underline underline-offset-2">Sign out</button>
+          </>
+        )}
         {mode === "setup" && (
           <>
             <h1 className="mt-8 text-[28px] font-light leading-tight">Set up your clinic</h1>
             <label className="mt-5 block text-[13px] text-white/70">Clinic name<input value={clinic} onChange={(e) => setClinic(e.target.value)} className={input} /></label>
             <label className="mt-3 block text-[13px] text-white/70">Your name, as patients will see it<input value={me} onChange={(e) => setMe(e.target.value)} placeholder="Dr. …" className={input} /></label>
             <button disabled={!clinic.trim() || !me.trim()} className={btn} onClick={async () => {
-              try { await api("create_clinic", { name: clinic.trim(), display_name: me.trim() }); onCreated(); } catch (e) { setErr(String((e as Error).message)); }
+              try { await api("create_clinic", { name: clinic.trim(), display_name: me.trim() }); onCreated(); }
+              catch (e) { const g = gateFor((e as { code?: string }).code); if (g) onGate(g); else setErr(String((e as Error).message)); }
             }}>Create clinic</button>
           </>
         )}
@@ -130,7 +141,11 @@ export default function ClinicApp() {
       const full = await api<any>("patient", { clinic_id: LIVE.clinicId, patient_id: id, days: 90 });
       setPatients((ps) => ps.map((p, i) => (p.id === id ? toPatient(full, i, LIVE!.me) : p)));
     } catch (e) {
-      const st = (e as { status?: number }).status;
+      const { status: st, code } = e as { status?: number; code?: string };
+      // Not on this patient's care team: drop the patient locally, keep the session.
+      if (code === "care_team_required") { setPatients((ps) => ps.filter((p) => p.id !== id)); setPid(null); setToast(String((e as Error).message)); return; }
+      const g = gateFor(code);
+      if (g) { wipe(); setMode(g); return; }
       if (st === 401 || st === 403) wipe("Session ended. Please sign in again.");
       else setToast(String((e as Error).message));
     }
@@ -143,14 +158,25 @@ export default function ClinicApp() {
       const me = await api<{ memberships: { clinic_id: string; role: string; display_name: string | null; clinics: { name: string } }[] }>("me");
       if (!me.memberships.length) { setMode("setup"); return; }
       const m = me.memberships[0];
-      const st = await api<{ clinic: { settings: { timeout_min?: number } } }>("settings", { clinic_id: m.clinic_id }).catch(() => null);
+      // Ask the server first: it decides whether this session may see clinic data.
+      let st: { clinic: { settings: { timeout_min?: number } } } | null = null;
+      try { st = await api("settings", { clinic_id: m.clinic_id }); }
+      catch (e) {
+        const g = gateFor((e as { code?: string }).code);
+        if (g) { setMode(g); return; }
+        if ((e as { code?: string }).code === "mfa_unavailable") throw e; // no access while we can't verify
+      }
       LIVE = { clinicId: m.clinic_id, clinicName: m.clinics?.name ?? "Clinic", me: m.display_name ?? "Clinician", role: m.role ?? "clinician", timeoutMin: st?.clinic?.settings?.timeout_min ?? 30 };
       setLiveContext(LIVE.me);
       const r = await api<{ patients: any[] }>("roster", { clinic_id: m.clinic_id, days: 90 });
       setPatients(r.patients.map((p, i) => toPatient(p, i, LIVE!.me)));
       if (r.patients[0]) setPhonePid(r.patients[0].patient_id);
       setMode("live");
-    } catch (e) { setToast(String((e as Error).message)); setMode("login"); }
+    } catch (e) {
+      const g = gateFor((e as { code?: string }).code);
+      if (g) { LIVE = null; setPatients([]); setMode(g); return; }
+      setToast(String((e as Error).message)); LIVE = null; setPatients([]); setMode("login");
+    }
   };
   // Live mode keeps itself fresh: every minute and whenever the tab regains focus.
   useEffect(() => {
@@ -162,7 +188,9 @@ export default function ClinicApp() {
         setPatients(r.patients.map((p, i) => toPatient(p, i, LIVE!.me)));
         if (pidRef.current) loadChart(pidRef.current);
       } catch (e) {
-        const st = (e as { status?: number }).status;
+        const { status: st, code } = e as { status?: number; code?: string };
+        const g = gateFor(code);
+        if (g) { wipe(); setMode(g); return; }
         if (st === 401 || st === 403) wipe("Session ended. Please sign in again.");
         /* otherwise (network blip) keep what we have */
       }
@@ -249,7 +277,7 @@ export default function ClinicApp() {
   const nav2: [View, string][] = LIVE ? [["team", t("Team")], ["settings", t("Settings")], ...(LIVE.role === "admin" ? [["audit", t("Audit log")] as [View, string]] : [])] : [];
   void lang;
 
-  if (mode === "loading" || mode === "login" || mode === "mfa" || mode === "setup") return <LiveGate mode={mode} onDemo={startDemo} onCreated={loadLive} />;
+  if (mode === "loading" || mode === "login" || mode === "mfa" || mode === "mfa_setup" || mode === "setup") return <LiveGate mode={mode} onDemo={startDemo} onCreated={loadLive} onGate={setMode} />;
 
   return (
     <div className="relative isolate min-h-screen text-[#111518] antialiased">
@@ -358,7 +386,7 @@ function Today({ patients, open, remind, upload, review }: TodayProps) {
           <h1 className="mt-2 text-[clamp(32px,4vw,54px)] font-light leading-[1.02] tracking-[-.03em]">{t("Good morning,")}<br />{LIVE ? LIVE.me : "Dr. Vaitkienė"}.</h1>
           <p className="mt-3 max-w-md text-[15px] text-white/80">{t("Here's what needs you today.")}</p>
           <div className={`${apple} bend mt-20 grid grid-cols-2 px-2 py-1 xl:grid-cols-4`}>
-            {([[appts.length, t("Appointments today"), () => jump("t-appts")], [reports.length, t("New lab results"), () => jump("t-labs")], [overdue.length + quiet.length, t("Follow-ups"), () => jump("t-follow")], [patients.filter((p) => p.status === "data_flowing").length, t("Sharing data"), () => document.dispatchEvent(new CustomEvent("dg-nav", { detail: "patients" }))]] as const).map(([v, l, f], i) => (
+            {([[appts.length, t("Appointments today"), () => jump("t-appts")], [reports.length, t("New lab results"), () => jump("t-labs")], [overdue.length + quiet.length, t("Follow-ups"), () => jump("t-follow")], [patients.filter((p) => p.status !== "revoked" && !p.archived && (p.sharing.wearables || p.sharing.checkins || p.sharing.tests)).length, t("Sharing data"), () => document.dispatchEvent(new CustomEvent("dg-nav", { detail: "patients" }))]] as const).map(([v, l, f], i) => (
               <button key={l} onClick={f} className={`group px-5 py-5 text-left ${i ? "xl:border-l xl:border-white/12" : ""}`}>
                 <div className="text-[11px] font-medium uppercase tracking-[.14em] text-white/70">{l}</div>
                 <div className="mt-2 flex items-end gap-2"><span className="text-[48px] font-light leading-none tracking-tight">{v}</span><span className="mb-2 text-white/50 transition group-hover:translate-x-1 group-hover:text-white">→</span></div>
@@ -499,7 +527,7 @@ function PatientAI({ p }: { p: Patient }) {
         <div className="mt-3 flex flex-wrap gap-2">{ideas.map((x) => <button key={x} onClick={() => run("ask", x)} className={pill}>{x}</button>)}</div>
       )}
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (q.trim()) run("ask", q.trim()); }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about ${p.first}'s data…`} className="flex-1 rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-[14px] text-white outline-none placeholder:text-white/45 focus:border-white/50" />
+        <input aria-label={`Ask about ${p.first}'s data`} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ask about ${p.first}'s data…`} className="flex-1 rounded-full border border-white/20 bg-white/10 px-4 py-2.5 text-[14px] text-white outline-none placeholder:text-white/45 focus:border-white/50" />
         <button disabled={!q.trim() || busy} className={`${btnSec} disabled:opacity-40`}>Ask</button>
       </form>
       <p className="mt-2 text-[11px] text-white/45">Describes the data only. It doesn't diagnose or recommend treatment. Uses only what {p.first} shares with your clinic, never their private Daygo chats.</p>
@@ -657,6 +685,7 @@ function Profile({ p, back, patch, sendToApp, remind, toast, upload, review, set
           )}
           <PatientAI p={p} />
           <VisitHistory clinicId={LIVE?.clinicId ?? null} p={p} toast={toast} />
+          {LIVE && !blocked && <CareBrief clinicId={LIVE.clinicId} patientId={p.id} first={p.first} />}
           <section className={`${apple} p-6`}>
             <div className="flex items-baseline gap-2"><h2 className="text-[12px] font-semibold uppercase tracking-[.16em] text-white/80">Since the last visit</h2><span className={mono}>{since.length} days · AI summary</span></div>
             <ul className="mt-3 space-y-2 text-[15px] leading-snug">{sum.bullets.map((b, i) => <li key={i} className="flex gap-2.5"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#E6E46C]" />{b}</li>)}</ul>
@@ -793,7 +822,7 @@ function AdjustPanel({ p, patch, sendToApp, toast, disabled }: { p: Patient; pat
       <div>
         <div className="text-[13px] font-semibold">What I'm watching</div>
         <div className="mt-2 flex flex-wrap gap-1.5">{[...new Set([...WATCH_OPTIONS, ...watching])].map((w) => <button key={w} onClick={() => toggle(w)} className={`rounded-full px-3 py-1 text-[13px] transition ${watching.includes(w) ? "bg-[#D4FF4A] font-semibold text-[#161913]" : "bg-white/10 text-white/80 hover:bg-white/15"}`}>{w}</button>)}</div>
-        <div className="mt-2 flex gap-2"><input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Add your own" className={`${field} bg-white/10 text-white ring-white/10 placeholder:text-white/40`} onKeyDown={(e) => { if (e.key === "Enter" && custom.trim()) { toggle(custom.trim()); setCustom(""); } }} /></div>
+        <div className="mt-2 flex gap-2"><input aria-label="Add something to watch" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Add your own" className={`${field} bg-white/10 text-white ring-white/10 placeholder:text-white/40`} onKeyDown={(e) => { if (e.key === "Enter" && custom.trim()) { toggle(custom.trim()); setCustom(""); } }} /></div>
       </div>
       <div><label className="text-[13px] font-semibold" htmlFor="plan">Plan change</label><textarea id="plan" value={plan} onChange={(e) => setPlan(e.target.value)} rows={2} placeholder="e.g. Take a 10 minute break at 16:00 on workdays" className={`${field} mt-2 bg-white/10 text-white ring-white/10 placeholder:text-white/40`} /></div>
       <div><label className="text-[13px] font-semibold" htmlFor="note">Note to {p.first}</label><textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="Short and personal" className={`${field} mt-2 bg-white/10 text-white ring-white/10 placeholder:text-white/40`} /></div>
@@ -801,8 +830,8 @@ function AdjustPanel({ p, patch, sendToApp, toast, disabled }: { p: Patient; pat
       <div className="border-t border-white/10 pt-4">
         <div className="text-[13px] font-semibold">Set a retest</div>
         <div className="mt-2 flex gap-2">
-          <select value={rtMarker} onChange={(e) => setRtMarker(e.target.value)} className={`${field} bg-white/10 text-white ring-white/10`}>{Object.entries(MARKERS).map(([k, m]) => <option key={k} value={k} className="text-black">{m.name}</option>)}</select>
-          <input type="date" value={rtDate} min={TODAY} onChange={(e) => setRtDate(e.target.value)} className={`${field} w-[150px] bg-white/10 text-white ring-white/10 [color-scheme:dark]`} />
+          <select aria-label="Retest marker" value={rtMarker} onChange={(e) => setRtMarker(e.target.value)} className={`${field} bg-white/10 text-white ring-white/10`}>{Object.entries(MARKERS).map(([k, m]) => <option key={k} value={k} className="text-black">{m.name}</option>)}</select>
+          <input type="date" aria-label="Retest date" value={rtDate} min={TODAY} onChange={(e) => setRtDate(e.target.value)} className={`${field} w-[150px] bg-white/10 text-white ring-white/10 [color-scheme:dark]`} />
         </div>
         <button onClick={addRetest} className="mt-2 w-full rounded-full py-2 text-[14px] font-semibold ring-1 ring-white/25 hover:bg-white/10">Add retest</button>
       </div>

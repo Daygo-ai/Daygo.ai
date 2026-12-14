@@ -212,7 +212,7 @@ export function Editorial() {
         </h1>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/hero/phone-cutout.webp"
+          src="/hero/phone-cutout.webp?v=2"
           alt={c.heroAlt}
           className="ed-cut relative z-10 mx-auto -mt-[16vw] w-[80vw] max-w-[520px] md:-mt-[14vw] md:w-[32vw]"
         />
